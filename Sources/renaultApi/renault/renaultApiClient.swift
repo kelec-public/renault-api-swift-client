@@ -35,7 +35,7 @@ public struct RenaultApiClient: ApiClient {
     private var myRenaultUser: String
     private var myRenaultPass: String
     private var kamereonAccountId: String
-    private var gigyaURL = "accounts.eu1.gigya.com"
+    private var gigyaURL = "gigya-prod-eu1.renaultgroup.com"
     private var gigyaAPI: String
     private var kamareonURL = "api-wired-prod-1-euw1.wrd-aws.com"
     private var kamareonAPI: String
@@ -147,19 +147,23 @@ public struct RenaultApiClient: ApiClient {
         components.host = self.gigyaURL
         components.path = "/accounts.login"
 
-        components.queryItems = [
+        let actualURL = components.url!
+        var urlRequest = URLRequest(url: actualURL)
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let bodyItems = [
             URLQueryItem(name: "loginID", value: self.myRenaultUser),
             URLQueryItem(name: "password", value: self.myRenaultPass),
             URLQueryItem(name: "include", value: "data"),
-            URLQueryItem(name: "apiKey", value: self.gigyaAPI),
+            URLQueryItem(name: "APIKey", value: self.gigyaAPI),
         ]
-        let actualURL = components.url!
-        print(actualURL)
-        guard let (data, _) = try? await URLSession.shared.data(from: actualURL) else {
+        var bodyComponents = URLComponents()
+        bodyComponents.queryItems = bodyItems
+        urlRequest.httpBody = bodyComponents.query?.data(using: .utf8)
+        guard let (data, _) = try? await URLSession.shared.data(for: urlRequest) else {
             writeWidgetLog(message: "ERROR : UNABLE TO FETCH ACCOUNT TOKEN ")
             throw ApiClientError.invalidURL
         }
-        let str = String(decoding: data, as: UTF8.self)
         guard let account = try? JSONDecoder().decode(AccountLogin.self, from: data) else {
             let str = String(decoding: data, as: UTF8.self)
             writeWidgetLog(message: "ERROR : UNABLE TO DECODE ACCOUNT TOKEN FROM URL :  \(str)")
@@ -175,15 +179,21 @@ public struct RenaultApiClient: ApiClient {
         components.scheme = "https"
         components.host = self.gigyaURL
         components.path = "/accounts.getJWT"
-        components.queryItems = [
-            URLQueryItem(name: "oauth_token", value: cookieValue),
-            URLQueryItem(name: "login_token", value: cookieValue),
-            URLQueryItem(name: "expiation", value: "87000"),
-            URLQueryItem(name: "fields", value: "data.personId, data.gigyaDataCenter"),
-            URLQueryItem(name: "ApiKey", value: self.gigyaAPI),
-        ]
+
         let actualURL = components.url!
-        guard let (data, _) = try? await URLSession.shared.data(from: actualURL) else {
+        var urlRequest = URLRequest(url: actualURL)
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let bodyItems = [
+            URLQueryItem(name: "login_token", value: cookieValue),
+            URLQueryItem(name: "fields", value: "data.personId,data.gigyaDataCenter"),
+            URLQueryItem(name: "expiration", value: "1800"),
+            URLQueryItem(name: "APIKey", value: self.gigyaAPI),
+        ]
+        var bodyComponents = URLComponents()
+        bodyComponents.queryItems = bodyItems
+        urlRequest.httpBody = bodyComponents.query?.data(using: .utf8)
+        guard let (data, _) = try? await URLSession.shared.data(for: urlRequest) else {
             writeWidgetLog(message: "ERROR : UNABLE TO FETCH JWT TOKEN FROM URL \(actualURL)")
             throw ApiClientError.invalidURL
         }
