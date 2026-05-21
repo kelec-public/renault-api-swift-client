@@ -36,22 +36,43 @@ public struct rteApi {
         return bearerToken
     }
 
-    func getApiTempoCalendar(bearerToken: String) async throws -> TempoCalendarReturn? {
+    func getApiTempoCalendar(bearerToken: String, startDate: Date, endDate: Date) async throws -> TempoCalendarReturn? {
         var components = URLComponents()
         components.scheme = "https"
         components.host = self.apiUrl
         components.path = "/open_api/tempo_like_supply_contract/v1/tempo_like_calendars"
-        var urlRequest = URLRequest(url: URL(string: components.string!)!)
+        
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        formatter.timeZone = TimeZone(identifier: "Europe/Paris")
+        
+        let startStr = formatter.string(from: startDate)
+        let endStr = formatter.string(from: endDate)
+        
+        components.queryItems = [
+            URLQueryItem(name: "start_date", value: startStr),
+            URLQueryItem(name: "end_date", value: endStr)
+        ]
+    
+        
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        
+        guard let url = components.url else {
+            throw rteApiError.tempoCalendarServerError
+        }
+        
+        var urlRequest = URLRequest(url: url)
         urlRequest.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        
         guard let (data, _) = try? await URLSession.shared.data(for: urlRequest) else {
             throw rteApiError.tempoCalendarServerError
         }
-        print(String(decoding: data, as: Unicode.UTF8.self))
-        guard let tempoCalendar = try? JSONDecoder().decode(TempoCalendarReturn.self, from: data)
-        else {
+        
+        guard let tempoCalendar = try? JSONDecoder().decode(TempoCalendarReturn.self, from: data) else {
             throw rteApiError.tempoCalendarDecodeError
         }
+        
         return tempoCalendar
     }
 
@@ -59,31 +80,38 @@ public struct rteApi {
         guard let bearerToken = try? await self.getAuthToken() else {
             throw rteApiError.tokenServerError
         }
-        guard
-            let apiTempoCalendar = try? await self.getApiTempoCalendar(
-                bearerToken: bearerToken.access_token)
-        else {
+        
+        var calendar = Calendar.current
+        calendar.timeZone = TimeZone(identifier: "Europe/Paris") ?? .current
+        let today = calendar.startOfDay(for: Date())
+        let startDate = calendar.date(byAdding: .day, value: -1, to: today)!
+        let endDate = calendar.date(byAdding: .day, value: 2, to: today)!
+        
+        guard let apiTempoCalendar = try? await self.getApiTempoCalendar(bearerToken: bearerToken.access_token, startDate: startDate, endDate: endDate) else {
             throw rteApiError.tempoCalendarServerError
         }
-        let latestValue = apiTempoCalendar.tempo_like_calendars.values[
-            apiTempoCalendar.tempo_like_calendars.values.count - 1]
-        let latestDate = convertTimestamp(date: latestValue.start_date)
-
-        let currentDate = Date()
-
-        let latestDateStart = Calendar.current.startOfDay(for: latestDate)
-        let currentDateStart = Calendar.current.startOfDay(for: currentDate)
-
-        let components = Calendar.current.dateComponents(
-            [.day], from: currentDateStart, to: latestDateStart)
-        let days = components.day
-
-        var demain = false
-        if days == 1 {
-            demain = true
+        
+        let sortedValues = apiTempoCalendar.tempo_like_calendars.values.sorted { lhs, rhs in
+            convertTimestamp(date: lhs.start_date) < convertTimestamp(date: rhs.start_date)
         }
-        return tempoFinalReturn(tomorrow: demain, colour: latestValue.value, date: latestDate)
-
+        
+        guard sortedValues.count >= 2 else {
+            throw rteApiError.tempoCalculationError
+        }
+        
+        let latest = sortedValues[sortedValues.count - 1]
+        let previous = sortedValues[sortedValues.count - 2]
+        
+        let latestDate = convertTimestamp(date: latest.start_date)
+        let previousDate = convertTimestamp(date: previous.start_date)
+        
+        let latestDateStart = calendar.startOfDay(for: latestDate)
+        let daysFromToday = calendar.dateComponents([.day], from: today, to: latestDateStart).day ?? 0
+        let latestIsTomorrow = (daysFromToday == 1)
+        
+        return tempoFinalReturn(
+            previousColour: previous.value, previousDate: previousDate, latestColour: latest.value, latestDate: latestDate, latestIsTomorrow: latestIsTomorrow
+        )
     }
 
     func convertTimestamp(date: String) -> Date {
@@ -153,13 +181,17 @@ public struct TempoCalendarsValue: Codable {
 }
 
 public struct tempoFinalReturn: Codable {
-    public let tomorrow: Bool
-    public let colour: String
-    public let date: Date
-
-    public init(tomorrow: Bool, colour: String, date: Date) {
-        self.tomorrow = tomorrow
-        self.colour = colour
-        self.date = date
+    public let previousColour: String // couleur de l'avant dernier jour connu
+    public let previousDate: Date // date de l'avant dernier jour connu
+    public let latestColour: String // couleur du dernier jour connu
+    public let latestDate: Date // date du dernier jour connu
+    public let latestIsTomorrow: Bool // est ce que le dernier jour connu est demain ou aujourd'ui
+    
+    public init(previousColour: String, previousDate: Date, latestColour: String, latestDate: Date, latestIsTomorrow: Bool) {
+        self.previousColour = previousColour
+        self.previousDate = previousDate
+        self.latestColour = latestColour
+        self.latestDate = latestDate
+        self.latestIsTomorrow = latestIsTomorrow
     }
 }
