@@ -12,7 +12,7 @@ public struct DemoApiClient: ApiClient{
         return 
     }
     
-    public func launchHvac(vin: String) async throws -> Bool {
+    public func launchHvac(vin: String, jwt: String) async throws -> Bool {
         return true
     }
     
@@ -20,12 +20,12 @@ public struct DemoApiClient: ApiClient{
         
     }
     
-    public func getVehicleInfo(vin: String) async throws -> ApiHandler {
+    public func getVehicleInfo(vin: String, jwt : String) async throws -> ApiHandler {
         return DemoApiHandler()
     }
     
-    public func getMapCoordinates(vin: String) async throws -> (Latitude, Longitude) {
-        guard let handler = try? await getVehicleInfo(vin: vin) else {
+    public func getMapCoordinates(vin: String, jwt: String) async throws -> (Latitude, Longitude) {
+        guard let handler = try? await getVehicleInfo(vin: vin, jwt: jwt) else {
             throw ApiClientError.serverError
         }
         

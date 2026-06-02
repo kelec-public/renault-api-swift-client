@@ -12,7 +12,7 @@ import Foundation
 
 public protocol ApiClient {
     mutating func setPassword(password: String) -> Void
-    func getVehicleInfo(vin: String) async throws -> ApiHandler
-    func launchHvac(vin: String) async throws -> Bool
-    func getMapCoordinates(vin: String) async throws -> (Latitude, Longitude)
+    func getVehicleInfo(vin: String, jwt: String) async throws -> ApiHandler
+    func launchHvac(vin: String, jwt: String) async throws -> Bool
+    func getMapCoordinates(vin: String, jwt: String) async throws -> (Latitude, Longitude)
 }

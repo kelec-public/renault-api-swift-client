@@ -23,7 +23,7 @@ public struct HyundaiApiClient: ApiClient{
         self.password = password
     }
     
-    public func getVehicleInfo(vin: String) async throws -> ApiHandler{
+    public func getVehicleInfo(vin: String, jwt: String) async throws -> ApiHandler{
         var components = URLComponents()
         components.scheme = "https"
         components.host = self.baseURL
@@ -54,7 +54,7 @@ public struct HyundaiApiClient: ApiClient{
     }
     
     
-    public func launchHvac(vin: String) async throws -> Bool {
+    public func launchHvac(vin: String, jwt: String) async throws -> Bool {
         var components = URLComponents()
         components.scheme = "https"
         components.host = self.baseURL
@@ -92,8 +92,8 @@ public struct HyundaiApiClient: ApiClient{
         
     }
     
-    public func getMapCoordinates(vin: String) async throws -> (Latitude, Longitude) {
-        guard let apiHandler = try? await getVehicleInfo(vin: vin) else {
+    public func getMapCoordinates(vin: String, jwt: String) async throws -> (Latitude, Longitude) {
+        guard let apiHandler = try? await getVehicleInfo(vin: vin, jwt: jwt) else {
             throw ApiClientError.serverError
         }
         

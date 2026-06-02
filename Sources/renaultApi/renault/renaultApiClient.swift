@@ -35,16 +35,13 @@ public struct RenaultApiClient: ApiClient {
     private var myRenaultUser: String
     private var myRenaultPass: String
     private var kamereonAccountId: String
-    private var gigyaURL = "gigya-prod-eu1.renaultgroup.com"
-    private var gigyaAPI: String
     private var kamareonURL = "api-wired-prod-1-euw1.wrd-aws.com"
     private var kamareonAPI: String
 
-    public init(username: String, password: String, kamereonAccountId: String, gigyaApiKey: String, kamareonApiKey: String) {
+    public init(username: String, password: String, kamereonAccountId: String, kamareonApiKey: String) {
         self.myRenaultUser = username
         self.myRenaultPass = password
         self.kamereonAccountId = kamereonAccountId
-        self.gigyaAPI = gigyaApiKey
         self.kamareonAPI = kamareonApiKey
     }
 
@@ -52,24 +49,11 @@ public struct RenaultApiClient: ApiClient {
         self.myRenaultPass = password
     }
 
-    public func getVehicleInfo(vin: String) async throws -> ApiHandler {
-        // first get account id and cookie value
-        guard let accountId = try? await self.getAccountId() else {
-            throw ApiClientError.invalidCreds
-        }
-
-        // then get jwt token
-        guard
-            let jwtSession = try? await self.getJWTToken(
-                cookieValue: accountId.sessionInfo.cookieValue)
-        else {
-            throw ApiClientError.serverError
-        }
-
+    public func getVehicleInfo(vin: String, jwt: String) async throws -> ApiHandler {
         //then fetch battery status
         guard
             let batteryStatus = try? await self.getKamereonStatus(
-                jwtToken: jwtSession.id_token, vin: vin, kamareonAccountId: self.kamereonAccountId,
+                jwtToken: jwt, vin: vin, kamareonAccountId: self.kamereonAccountId,
                 apiVersion: API_VERSION.V2, endpoint: KAMEREON_ENDPOINT.BATTERY_STATUS)
         else {
             throw ApiClientError.serverError
@@ -90,7 +74,7 @@ public struct RenaultApiClient: ApiClient {
             batteryStatus: parsedBatteryStatus.data.attributes)
 
         do {
-            let cockpitStatus = try await self.getCockpit(vin: vin, jwt_token: jwtSession.id_token)
+            let cockpitStatus = try await self.getCockpit(vin: vin, jwt_token: jwt)
             renaultApiHandler.setCockpitStatus(cockpitStatus: cockpitStatus)
             saveMileageHistory(vin: vin, mileage: cockpitStatus.totalMileage)
 
@@ -101,24 +85,11 @@ public struct RenaultApiClient: ApiClient {
 
     }
 
-    public func launchHvac(vin: String) async throws -> Bool {
-        // first get account id and cookie value
-        guard let accountId = try? await self.getAccountId() else {
-            throw ApiClientError.invalidCreds
-        }
-
-        // then get jwt token
-        guard
-            let jwtSession = try? await self.getJWTToken(
-                cookieValue: accountId.sessionInfo.cookieValue)
-        else {
-            throw ApiClientError.serverError
-        }
-
+    public func launchHvac(vin: String, jwt: String) async throws -> Bool {
         // then get hvac response data
         guard
             let hvacLaunch = try? await self.launchActionHVAC(
-                jwtToken: jwtSession.id_token, vin: vin, kamareonAccountId: self.kamereonAccountId)
+                jwtToken: jwt, vin: vin, kamareonAccountId: self.kamereonAccountId)
         else {
             throw ApiClientError.serverError
         }
@@ -140,72 +111,6 @@ public struct RenaultApiClient: ApiClient {
 
     }
 
-    // step 1
-    private func getAccountId() async throws -> AccountLogin {
-        var components = URLComponents()
-        components.scheme = "https"
-        components.host = self.gigyaURL
-        components.path = "/accounts.login"
-
-        let actualURL = components.url!
-        var urlRequest = URLRequest(url: actualURL)
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let bodyItems = [
-            URLQueryItem(name: "loginID", value: self.myRenaultUser),
-            URLQueryItem(name: "password", value: self.myRenaultPass),
-            URLQueryItem(name: "include", value: "data"),
-            URLQueryItem(name: "APIKey", value: self.gigyaAPI),
-        ]
-        var bodyComponents = URLComponents()
-        bodyComponents.queryItems = bodyItems
-        urlRequest.httpBody = bodyComponents.query?.data(using: .utf8)
-        guard let (data, _) = try? await URLSession.shared.data(for: urlRequest) else {
-            writeWidgetLog(message: "ERROR : UNABLE TO FETCH ACCOUNT TOKEN ")
-            throw ApiClientError.invalidURL
-        }
-        guard let account = try? JSONDecoder().decode(AccountLogin.self, from: data) else {
-            let str = String(decoding: data, as: UTF8.self)
-            writeWidgetLog(message: "ERROR : UNABLE TO DECODE ACCOUNT TOKEN FROM URL :  \(str)")
-            throw ApiClientError.missingData
-        }
-        writeWidgetLog(message: "Account token fetch and decode OK.")
-        return account
-    }
-
-    // step 2
-    private func getJWTToken(cookieValue: String) async throws -> JWTTokenFetch {
-        var components = URLComponents()
-        components.scheme = "https"
-        components.host = self.gigyaURL
-        components.path = "/accounts.getJWT"
-
-        let actualURL = components.url!
-        var urlRequest = URLRequest(url: actualURL)
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let bodyItems = [
-            URLQueryItem(name: "login_token", value: cookieValue),
-            URLQueryItem(name: "fields", value: "data.personId,data.gigyaDataCenter"),
-            URLQueryItem(name: "expiration", value: "1800"),
-            URLQueryItem(name: "APIKey", value: self.gigyaAPI),
-        ]
-        var bodyComponents = URLComponents()
-        bodyComponents.queryItems = bodyItems
-        urlRequest.httpBody = bodyComponents.query?.data(using: .utf8)
-        guard let (data, _) = try? await URLSession.shared.data(for: urlRequest) else {
-            writeWidgetLog(message: "ERROR : UNABLE TO FETCH JWT TOKEN FROM URL \(actualURL)")
-            throw ApiClientError.invalidURL
-        }
-        guard let jwtToken = try? JSONDecoder().decode(JWTTokenFetch.self, from: data) else {
-            let str = String(decoding: data, as: UTF8.self)
-            writeWidgetLog(message: "ERROR : UNABLE TO DECODE ACCOUNT TOKEN FROM URL :  \(str)")
-            throw ApiClientError.missingData
-        }
-        writeWidgetLog(message: "JWT token fetch and decode OK.")
-        return jwtToken
-    }
-
     // step 3
     private func getKamereonStatus(
         jwtToken: String, vin: String, kamareonAccountId: String, apiVersion: API_VERSION,
@@ -225,6 +130,7 @@ public struct RenaultApiClient: ApiClient {
         urlRequest.setValue(self.kamareonAPI, forHTTPHeaderField: "apikey")
         urlRequest.setValue(jwtToken, forHTTPHeaderField: "x-gigya-id_token")
         urlRequest.setValue("application/vnd.api+json", forHTTPHeaderField: "Content-Type")
+        urlRequest.setValue("Bearer \(jwtToken)", forHTTPHeaderField: "Authorization")
         guard let (data, _) = try? await URLSession.shared.data(for: urlRequest) else {
             writeWidgetLog(message: "ERROR : UNABLE TO FETCH BATTERY STATUS FROM URL \(urlRequest)")
             throw ApiClientError.invalidURL
@@ -262,6 +168,7 @@ public struct RenaultApiClient: ApiClient {
         urlRequest.setValue(self.kamareonAPI, forHTTPHeaderField: "apikey")
         urlRequest.setValue(jwtToken, forHTTPHeaderField: "x-gigya-id_token")
         urlRequest.setValue("application/vnd.api+json", forHTTPHeaderField: "Content-Type")
+        urlRequest.setValue("Bearer \(jwtToken)", forHTTPHeaderField: "Authorization")
         urlRequest.httpBody = finalBody
 
         guard let (data, _) = try? await URLSession.shared.data(for: urlRequest) else {
@@ -273,24 +180,11 @@ public struct RenaultApiClient: ApiClient {
 
     }
 
-    public func getMapCoordinates(vin: String) async throws -> (Latitude, Longitude) {
-        // first get account id and cookie value
-        guard let accountId = try? await self.getAccountId() else {
-            throw ApiClientError.invalidCreds
-        }
-
-        // then get jwt token
-        guard
-            let jwtSession = try? await self.getJWTToken(
-                cookieValue: accountId.sessionInfo.cookieValue)
-        else {
-            throw ApiClientError.serverError
-        }
-
+    public func getMapCoordinates(vin: String, jwt: String) async throws -> (Latitude, Longitude) {
         //then fetch battery status
         guard
             let batteryStatus = try? await self.getKamereonStatus(
-                jwtToken: jwtSession.id_token, vin: vin, kamareonAccountId: self.kamereonAccountId,
+                jwtToken: jwt, vin: vin, kamareonAccountId: self.kamereonAccountId,
                 apiVersion: API_VERSION.V1, endpoint: KAMEREON_ENDPOINT.LOCATION)
         else {
             throw ApiClientError.serverError
