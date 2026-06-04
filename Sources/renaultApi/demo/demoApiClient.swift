@@ -12,6 +12,10 @@ public struct DemoApiClient: ApiClient{
         return 
     }
     
+    public func setCookieValue(cookieValue: String) {
+        return
+    }
+    
     public func launchHvac(vin: String) async throws -> Bool {
         return true
     }

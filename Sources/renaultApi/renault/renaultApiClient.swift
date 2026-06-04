@@ -39,6 +39,7 @@ public struct RenaultApiClient: ApiClient {
     private var gigyaAPI: String
     private var kamareonURL = "api-wired-prod-1-euw1.wrd-aws.com"
     private var kamareonAPI: String
+    private var cookieValue: String = "";
 
     public init(username: String, password: String, kamereonAccountId: String, gigyaApiKey: String, kamareonApiKey: String) {
         self.myRenaultUser = username
@@ -51,17 +52,16 @@ public struct RenaultApiClient: ApiClient {
     public mutating func setPassword(password: String) {
         self.myRenaultPass = password
     }
+    
+    public mutating func setCookieValue(cookieValue: String) {
+        self.cookieValue = cookieValue
+    }
 
     public func getVehicleInfo(vin: String) async throws -> ApiHandler {
-        // first get account id and cookie value
-        guard let accountId = try? await self.getAccountId() else {
-            throw ApiClientError.invalidCreds
-        }
-
         // then get jwt token
         guard
             let jwtSession = try? await self.getJWTToken(
-                cookieValue: accountId.sessionInfo.cookieValue)
+                cookieValue: self.cookieValue)
         else {
             throw ApiClientError.serverError
         }
@@ -102,15 +102,10 @@ public struct RenaultApiClient: ApiClient {
     }
 
     public func launchHvac(vin: String) async throws -> Bool {
-        // first get account id and cookie value
-        guard let accountId = try? await self.getAccountId() else {
-            throw ApiClientError.invalidCreds
-        }
-
         // then get jwt token
         guard
             let jwtSession = try? await self.getJWTToken(
-                cookieValue: accountId.sessionInfo.cookieValue)
+                cookieValue: self.cookieValue)
         else {
             throw ApiClientError.serverError
         }
@@ -138,39 +133,6 @@ public struct RenaultApiClient: ApiClient {
 
         return false  // unable to launch hvac
 
-    }
-
-    // step 1
-    private func getAccountId() async throws -> AccountLogin {
-        var components = URLComponents()
-        components.scheme = "https"
-        components.host = self.gigyaURL
-        components.path = "/accounts.login"
-
-        let actualURL = components.url!
-        var urlRequest = URLRequest(url: actualURL)
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let bodyItems = [
-            URLQueryItem(name: "loginID", value: self.myRenaultUser),
-            URLQueryItem(name: "password", value: self.myRenaultPass),
-            URLQueryItem(name: "include", value: "data"),
-            URLQueryItem(name: "APIKey", value: self.gigyaAPI),
-        ]
-        var bodyComponents = URLComponents()
-        bodyComponents.queryItems = bodyItems
-        urlRequest.httpBody = bodyComponents.query?.data(using: .utf8)
-        guard let (data, _) = try? await URLSession.shared.data(for: urlRequest) else {
-            writeWidgetLog(message: "ERROR : UNABLE TO FETCH ACCOUNT TOKEN ")
-            throw ApiClientError.invalidURL
-        }
-        guard let account = try? JSONDecoder().decode(AccountLogin.self, from: data) else {
-            let str = String(decoding: data, as: UTF8.self)
-            writeWidgetLog(message: "ERROR : UNABLE TO DECODE ACCOUNT TOKEN FROM URL :  \(str)")
-            throw ApiClientError.missingData
-        }
-        writeWidgetLog(message: "Account token fetch and decode OK.")
-        return account
     }
 
     // step 2
@@ -274,15 +236,10 @@ public struct RenaultApiClient: ApiClient {
     }
 
     public func getMapCoordinates(vin: String) async throws -> (Latitude, Longitude) {
-        // first get account id and cookie value
-        guard let accountId = try? await self.getAccountId() else {
-            throw ApiClientError.invalidCreds
-        }
-
         // then get jwt token
         guard
             let jwtSession = try? await self.getJWTToken(
-                cookieValue: accountId.sessionInfo.cookieValue)
+                cookieValue: self.cookieValue)
         else {
             throw ApiClientError.serverError
         }

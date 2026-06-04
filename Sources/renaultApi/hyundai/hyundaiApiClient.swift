@@ -23,6 +23,10 @@ public struct HyundaiApiClient: ApiClient{
         self.password = password
     }
     
+    public func setCookieValue(cookieValue: String) {
+        return
+    }
+    
     public func getVehicleInfo(vin: String) async throws -> ApiHandler{
         var components = URLComponents()
         components.scheme = "https"

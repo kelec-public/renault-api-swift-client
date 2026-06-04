@@ -97,23 +97,6 @@ public class RenaultBatteryStatus: Codable {
     }
 }
 
-public struct AccountLoginData:Codable, Equatable{
-    public var personId:String
-}
-
-public struct AccountLoginSessionInfo: Codable,Equatable{
-    public var cookieValue: String
-}
-
-
-public struct AccountLogin:Codable, Equatable{
-    public var data:AccountLoginData
-    public var sessionInfo: AccountLoginSessionInfo
-
-}
-
-
-
 public struct JWTTokenFetch:Codable, Equatable{
     public var id_token: String
 }
